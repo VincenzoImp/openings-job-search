@@ -464,6 +464,109 @@ def test_recruitee_joins_its_locations_and_drops_inline_images():
     assert "base64" not in items[0]["posting"] and "Design, build" in items[0]["posting"]
 
 
+def test_teamtailor_reads_inline_text_and_all_locations():
+    feed = b"""<rss version="2.0" xmlns:tt="https://teamtailor.com/locations"><channel>
+      <item><title>Platform Engineer</title><guid>role-1</guid>
+        <link>https://example.teamtailor.com/jobs/1-platform-engineer</link>
+        <description>&lt;p&gt;Design, build synthetic services.&lt;/p&gt;</description>
+        <remoteStatus>hybrid</remoteStatus>
+        <tt:locations>
+          <tt:location><tt:name>Headquarters</tt:name><tt:city>Paris</tt:city>
+            <tt:country>France</tt:country></tt:location>
+          <tt:location><tt:name>Berlin</tt:name><tt:city>Berlin</tt:city>
+            <tt:country>Germany</tt:country></tt:location>
+        </tt:locations>
+      </item>
+      <item><title>Sales Engineer</title><guid>role-2</guid>
+        <link>https://example.teamtailor.com/jobs/2-sales-engineer</link>
+        <description>&lt;p&gt;Sell synthetic services.&lt;/p&gt;</description>
+        <tt:locations><tt:location><tt:city>Madrid</tt:city><tt:country>Spain</tt:country>
+          </tt:location></tt:locations></item>
+    </channel></rss>"""
+    rows, _, calls = collect("teamtailor", [("/jobs.rss", feed)], locations=["Germany"])
+    assert calls == ["https://example.teamtailor.com/jobs.rss?offset=0"]
+    assert provider_for_url(calls[0]) == "teamtailor"
+    assert [row["title"] for row in rows] == ["Platform Engineer"]
+    assert rows[0]["url"] == "https://example.teamtailor.com/jobs/1-platform-engineer"
+    assert rows[0]["location"] == "Paris, France · Berlin, Germany"
+    assert rows[0]["posting"] == "Design, build synthetic services."
+    assert rows[0]["source_key"] == "teamtailor:example:role-1"
+    assert rows[0]["metadata"]["description_complete"] is True
+    assert rows[0]["metadata"]["workplace_type"] == "hybrid"
+
+
+@pytest.mark.parametrize("body", [b"<html/>", b"<rss/>", b"not xml"])
+def test_teamtailor_refuses_a_page_that_is_not_its_feed(body):
+    with pytest.raises(DomainError) as invalid:
+        collect("teamtailor", [("/jobs.rss", body)])
+    assert invalid.value.code == "source_format"
+
+
+ITEM = (
+    "<item><title>Engineer</title><guid>{}</guid><description>Build services.</description></item>"
+)
+
+
+def teamtailor_feed(first, count):
+    items = "".join(ITEM.format(number) for number in range(first, first + count))
+    return f"<rss><channel>{items}</channel></rss>".encode()
+
+
+@pytest.mark.parametrize(
+    ("status", "workplace", "remote", "remote_rows"),
+    [
+        ("fully", "remote", True, 1),
+        ("hybrid", "hybrid", None, 0),
+        ("none", "onsite", False, 0),
+        ("onsite", "onsite", False, 0),
+        ("temporary", "hybrid", None, 0),
+        ("unexpected", None, None, 0),
+    ],
+)
+def test_teamtailor_normalizes_remote_status(status, workplace, remote, remote_rows):
+    feed = f"""<rss xmlns:tt="https://teamtailor.com/locations"><channel><item>
+    <title>Engineer</title><guid>1</guid><link>https://example.teamtailor.com/jobs/1</link>
+    <description>Build synthetic services.</description><remoteStatus>{status}</remoteStatus>
+    <tt:locations><tt:location><tt:city>Paris</tt:city><tt:country>France</tt:country>
+    </tt:location></tt:locations></item></channel></rss>""".encode()
+    rows, _, _ = collect("teamtailor", [("/jobs.rss", feed)])
+    assert rows[0]["metadata"].get("workplace_type") == workplace
+    assert rows[0]["metadata"]["is_remote"] is remote
+    filtered, _, _ = collect("teamtailor", [("/jobs.rss", feed)], locations=["Remote"])
+    assert len(filtered) == remote_rows
+
+
+def test_teamtailor_reads_every_page_of_the_feed():
+    rows, source, calls = collect(
+        "teamtailor",
+        [("offset=0", teamtailor_feed(0, 100)), ("offset=100", teamtailor_feed(100, 1))],
+        max_results=200,
+    )
+    assert len(rows) == 101
+    assert calls == [f"https://example.teamtailor.com/jobs.rss?offset={n}" for n in (0, 100)]
+    assert not source.get("candidate_capped")
+    _, source, calls = collect(
+        "teamtailor", [("/jobs.rss", teamtailor_feed(0, 100))], max_candidates=100
+    )
+    assert source["candidate_capped"] is True and len(calls) == 1
+
+
+def test_teamtailor_previews_one_page():
+    calls = []
+
+    def request(url, **kwargs):
+        calls.append(url)
+        return teamtailor_feed(0, 100)
+
+    source = {
+        "name": "Example",
+        "kind": "teamtailor",
+        "config": {"board": "example", "filters": Filters().model_dump()},
+    }
+    company.collect(source, request, feeds.html_text, preview=True)
+    assert calls == ["https://example.teamtailor.com/jobs.rss?offset=0"]
+
+
 # #306 -----------------------------------------------------------------------
 
 
@@ -530,6 +633,7 @@ def test_bamboohr_waits_for_the_country_and_reads_type_and_remote():
         ("greenhouse", "example"),
         ("workable", "example"),
         ("recruitee", "example"),
+        ("teamtailor", "example"),
         ("personio", "example"),
         ("rippling", "example"),
         ("joincom", "example"),
@@ -843,7 +947,7 @@ EXTERNAL_ENTITY = b"""<?xml version="1.0"?>
         b'<?xml version="1.0"?><!DOCTYPE rss SYSTEM "https://example.org/rss.dtd"><rss/>',
     ],
 )
-@pytest.mark.parametrize("kind", ["rss", "personio"])
+@pytest.mark.parametrize("kind", ["rss", "personio", "teamtailor"])
 def test_xml_declarations_are_refused_with_a_typed_error(monkeypatch, kind, body):
     monkeypatch.setattr(feeds, "fetch_bytes", lambda *args, **kwargs: body)
     with pytest.raises(DomainError) as refused:
