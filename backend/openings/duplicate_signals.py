@@ -285,6 +285,8 @@ def apply_targets(url):
         keys.add("workable:" + path[2].upper())
     elif ".jobs.personio." in host and len(path) >= 2 and path[0] == "job":
         keys.add(f"personio:{host.split('.')[0]}:{path[1]}")
+    elif host.endswith(".pinpointhq.com") and "postings" in path[:-1]:
+        keys.add(f"pinpoint:{host.split('.')[0]}:{path[path.index('postings') + 1]}")
     elif host.endswith(".teamtailor.com") and len(path) >= 2 and path[0] == "jobs":
         keys.add(f"teamtailor:{host.split('.')[0]}:{path[1].split('-')[0]}")
     elif host.endswith(".recruitee.com") and len(path) >= 2 and path[0] == "o":

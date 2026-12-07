@@ -531,6 +531,7 @@ def test_bamboohr_waits_for_the_country_and_reads_type_and_remote():
         ("workable", "example"),
         ("recruitee", "example"),
         ("personio", "example"),
+        ("pinpoint", "example"),
         ("teamtailor", "example"),
         ("rippling", "example"),
         ("joincom", "example"),
@@ -932,3 +933,59 @@ def test_teamtailor_reads_every_page_and_maps_remote_status():
         "teamtailor", [("offset=0", page), ("offset=100", failure)], max_results=200
     )
     assert len(rows) == 100 and source["collection_error"].code == "source_unavailable"
+
+
+# #427 -----------------------------------------------------------------------
+
+
+def pinpoint_row(number, workplace="hybrid", **place):
+    return {
+        "id": str(number),
+        "title": f"Engineer {number}",
+        "url": f"https://example.pinpointhq.com/en/postings/{number}",
+        "description": TEXT,
+        "key_responsibilities": "<ul><li>Run the synthetic services.</li></ul>",
+        "key_responsibilities_header": "What you'll do",
+        "benefits": None,
+        "benefits_header": "What we offer",
+        "employment_type": "fixed_term_full_time",
+        "workplace_type": workplace,
+        "location": {
+            "id": "1",
+            "name": "Example Studio",
+            "city": "Leeds",
+            "province": "West Yorkshire",
+            **place,
+        },
+    }
+
+
+def test_pinpoint_reads_where_an_office_is_and_every_section():
+    listing = {"data": [pinpoint_row(1), pinpoint_row(2, "onsite", city="Bristol", province="")]}
+    rows, _, calls = collect("pinpoint", [("postings.json", listing)], locations=["Yorkshire"])
+    assert calls == ["https://example.pinpointhq.com/postings.json"]
+    assert provider_for_url(calls[0]) == "pinpoint"
+    assert [row["location"] for row in rows] == ["Leeds, West Yorkshire"]
+    assert rows[0]["url"] == "https://example.pinpointhq.com/en/postings/1"
+    # A heading without its section is left out.
+    assert rows[0]["posting"] == "\n".join(
+        (feeds.html_text(TEXT), "What you'll do", "Run the synthetic services.")
+    )
+    assert rows[0]["metadata"]["workplace_type"] == "hybrid"
+    assert rows[0]["metadata"]["job_types"] == ["fulltime", "temporary"]
+
+    # A province that repeats the city is named once; "." in both leaves the office's name.
+    listing = {
+        "data": [
+            pinpoint_row(3, city="London", province="London"),
+            pinpoint_row(4, name="Poole", city=".", province="."),
+        ]
+    }
+    rows, _, _ = collect("pinpoint", [("postings.json", listing)])
+    assert [row["location"] for row in rows] == ["London", "Poole"]
+
+    # A fully remote role listed in a city passes a Remote filter; an onsite one does not.
+    listing = {"data": [pinpoint_row(5, "remote"), pinpoint_row(6, "onsite")]}
+    rows, _, _ = collect("pinpoint", [("postings.json", listing)], locations=["Remote"])
+    assert [row["metadata"]["external_id"] for row in rows] == ["5"]
+    assert rows[0]["metadata"]["is_remote"] is True
