@@ -91,7 +91,7 @@ def job_types(values) -> list[str]:
     found = []
     for value in values:
         word = re.sub(r"[^a-z]", "", str(value).casefold())
-        if word in ("fullorparttime", "fullparttime"):
+        if word in ("fullorparttime", "fullparttime", "fulltimeparttime"):
             found.append("fulltime")
         found.extend(name for name, pattern in JOB_TYPES if re.search(pattern, word))
     return list(dict.fromkeys(found))

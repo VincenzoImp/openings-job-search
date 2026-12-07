@@ -121,6 +121,8 @@ DETECTED = [
     ("https://api.ashbyhq.com/posting-api/job-board/example", "ashby", "example"),
     ("https://example.recruitee.com/o/role", "recruitee", "example"),
     ("https://example.jobs.personio.de/job/1", "personio", "example"),
+    ("https://example.homerun.co/platform-engineer", "homerun", "example"),
+    ("https://feed.homerun.co/example", "homerun", "example"),
     ("https://example.teamtailor.com/jobs/1-platform-engineer", "teamtailor", "example"),
     ("https://apply.workable.com/example/j/1", "workable", "example"),
     ("https://example.breezy.hr/p/1", "breezy", "example"),

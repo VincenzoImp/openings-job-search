@@ -246,6 +246,15 @@ def provider_postings():
             source="personio",
         ),
         _ats(
+            "homerun",
+            "example",
+            "job_1",
+            "Platform Engineer",
+            "https://example.homerun.co/platform-engineer",
+            {"title": "Platform Engineer", "id": "job_1", "description": TEXT},
+            source="homerun",
+        ),
+        _ats(
             "teamtailor",
             "example",
             "role-1",
