@@ -98,7 +98,7 @@ def location(value):
 
 # Names boards give a posting or office that has no place.
 PLACEHOLDERS = frozenset(
-    {"no office", "no location", "none", "n/a", "na", "tbd", "unassigned", "unknown", "-"}
+    {"no office", "no location", "none", "n/a", "na", "tbd", "unassigned", "unknown", "other", "-"}
 )
 
 
@@ -473,6 +473,35 @@ def collect(source, request, text, *, known=None, preview=False, on_item=None):
                 # employmentType first: "intern" says more than its "full-time" schedule.
                 job_type=[part for part in (value("employmentType"), value("schedule")) if part],
                 published_at=value("createdAt"),
+            )
+    elif kind == "homerun":
+        namespace = "{http://www.w3.org/2005/Atom}"
+        root = xml(response(f"https://feed.homerun.co/{slug}"))
+        if root.tag != namespace + "feed":
+            raise DomainError(502, "source_format", "Homerun did not return its public jobs feed.")
+
+        def place(row):
+            return places(row.findtext(namespace + "location/" + namespace + "name"))
+
+        for row in select(
+            root.findall(namespace + "entry"), lambda row: row.findtext(namespace + "title"), place
+        ):
+
+            def value(tag, row=row):
+                return (row.findtext(namespace + tag) or "").strip()
+
+            link = row.find(namespace + "link")
+            add(
+                {child.tag.removeprefix(namespace): child.text for child in row},
+                value("id"),
+                value("title"),
+                link.get("href") if link is not None else "",
+                place(row),
+                # The posting is in Homerun's own <description>; <content> is one line.
+                value("description"),
+                job_type=value("type/" + namespace + "name"),
+                # <updated> is the date the job was posted, as its page states.
+                published_at=value("updated"),
             )
     elif kind == "teamtailor":
         base = f"https://{board}.teamtailor.com/jobs.rss"

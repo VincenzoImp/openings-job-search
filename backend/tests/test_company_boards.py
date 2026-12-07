@@ -531,6 +531,7 @@ def test_bamboohr_waits_for_the_country_and_reads_type_and_remote():
         ("workable", "example"),
         ("recruitee", "example"),
         ("personio", "example"),
+        ("homerun", "example"),
         ("teamtailor", "example"),
         ("rippling", "example"),
         ("joincom", "example"),
@@ -627,6 +628,7 @@ def test_rss_dates_and_job_types_share_one_vocabulary(monkeypatch):
         "fulltime_fixed_term": ["fulltime", "temporary"],  # Recruitee
         "fulltime_permanent": ["fulltime"],
         "full-or-part-time": ["fulltime", "parttime"],  # Personio
+        "Full-time / Part-time": ["fulltime", "parttime"],  # Homerun
         "working_student": ["parttime"],
         "Full-Time Netherlands": ["fulltime"],  # BambooHR
         "Part-Time": ["parttime"],
@@ -844,7 +846,7 @@ EXTERNAL_ENTITY = b"""<?xml version="1.0"?>
         b'<?xml version="1.0"?><!DOCTYPE rss SYSTEM "https://example.org/rss.dtd"><rss/>',
     ],
 )
-@pytest.mark.parametrize("kind", ["rss", "personio", "teamtailor"])
+@pytest.mark.parametrize("kind", ["rss", "personio", "homerun", "teamtailor"])
 def test_xml_declarations_are_refused_with_a_typed_error(monkeypatch, kind, body):
     monkeypatch.setattr(feeds, "fetch_bytes", lambda *args, **kwargs: body)
     with pytest.raises(DomainError) as refused:
@@ -932,3 +934,44 @@ def test_teamtailor_reads_every_page_and_maps_remote_status():
         "teamtailor", [("offset=0", page), ("offset=100", failure)], max_results=200
     )
     assert len(rows) == 100 and source["collection_error"].code == "source_unavailable"
+
+
+# #428 -----------------------------------------------------------------------
+
+
+def homerun_entry(number, place="Amsterdam", kind="Full-time"):
+    return (
+        f'<entry><title type="text">Engineer {number}</title>'
+        f'<link rel="alternate" href="https://example.homerun.co/engineer-{number}"/>'
+        f'<id>job_{number}</id><content type="html">Join Example as an engineer.</content>'
+        f'<description type="html">{html.escape(TEXT)}</description>'
+        f"<location><name>{place}</name></location><type><name>{kind}</name></type>"
+        f"<updated>2026-09-29 15:20:35</updated></entry>"
+    )
+
+
+def homerun_feed(*rows):
+    return f'<feed xmlns="http://www.w3.org/2005/Atom">{"".join(rows)}</feed>'.encode()
+
+
+def test_homerun_reads_the_posting_from_its_feed():
+    feed = homerun_feed(homerun_entry(1, "Berlin", "Part-time"), homerun_entry(2, "Madrid"))
+    rows, _, calls = collect("homerun", [("feed.homerun.co", feed)], locations=["Berlin"])
+    assert calls == ["https://feed.homerun.co/example"]
+    assert provider_for_url(calls[0]) == "homerun"
+    assert [row["metadata"]["external_id"] for row in rows] == ["job_1"]
+    assert rows[0]["url"] == "https://example.homerun.co/engineer-1"
+    assert rows[0]["location"] == "Berlin"
+    assert rows[0]["posting"] == feeds.html_text(TEXT)
+    assert rows[0]["metadata"]["job_type"] == "parttime"
+    assert rows[0]["metadata"]["date_posted"] == "2026-09-29"
+
+    # A job without a place is in "Other": it has no location and passes a location filter.
+    feed = homerun_feed(homerun_entry(3, "Other"))
+    rows, _, _ = collect("homerun", [("feed.homerun.co", feed)], locations=["Berlin"])
+    assert [row["location"] for row in rows] == [""]
+
+    # An answer that is not the Atom feed is a format error.
+    with pytest.raises(DomainError) as invalid:
+        collect("homerun", [("feed.homerun.co", b"<rss><channel/></rss>")])
+    assert invalid.value.code == "source_format"

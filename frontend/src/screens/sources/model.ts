@@ -356,9 +356,12 @@ export function detectBoard(
     return { kind: "workday", board: host.split(".")[0] };
   if (host.endsWith(".oraclecloud.com"))
     return { kind: "oracle", board: host.split(".")[0] };
+  if (host === "feed.homerun.co") return { kind: "homerun", board: parts[0] };
+  if (host === "www.homerun.co") return null;
   return (
     suffix(".recruitee.com", "recruitee") ??
     suffix(".jobs.personio.de", "personio") ??
+    suffix(".homerun.co", "homerun") ??
     suffix(".teamtailor.com", "teamtailor") ??
     suffix(".breezy.hr", "breezy") ??
     suffix(".bamboohr.com", "bamboohr")

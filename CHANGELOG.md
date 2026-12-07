@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Follow Homerun careers pages as company sources, with posting text, location and job type.
 - Follow Teamtailor careers pages as company sources, with posting text and all locations.
 - Detect Czech and Romanian job postings for language labels and filtering.
 
