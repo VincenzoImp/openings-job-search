@@ -209,6 +209,9 @@ def test_signals_normalize_companies_requisitions_and_apply_targets():
     assert apply_targets(
         "https://tessolar.wd3.myworkdayjobs.com/en-US/careers/job/Berlin/Product-Manager_JR-20931-1"
     ) == {"workday:tessolar:JR-20931"}
+    assert apply_targets(
+        "https://norvane.teamtailor.com/jobs/8831550-backend-engineer?utm_source=linkedin"
+    ) == {"teamtailor:norvane:8831550"}
     assert apply_targets("http://www.solvanta.example/careers/data-manager/") == apply_targets(
         "https://solvanta.example/careers/data-manager?utm_campaign=spring"
     )

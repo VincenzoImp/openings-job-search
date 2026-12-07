@@ -20,7 +20,7 @@ from openings.errors import DomainError
 TEXT = "<p>Design, build and operate the synthetic platform services of Example.</p>"
 
 
-def collect(kind, answers, *, board="example", locations=(), **config):
+def collect(kind, answers, *, board="example", locations=(), preview=False, **config):
     """Collect ``kind`` with ``answers``: the first (url fragment, payload) a URL contains."""
     calls = []
 
@@ -42,7 +42,7 @@ def collect(kind, answers, *, board="example", locations=(), **config):
             "filters": Filters(locations=list(locations)).model_dump(),
         },
     }
-    items = company.collect(source, request, feeds.html_text)
+    items = company.collect(source, request, feeds.html_text, preview=preview)
     return [feeds.normalize_posting(item) for item in items], source, calls
 
 
@@ -531,6 +531,7 @@ def test_bamboohr_waits_for_the_country_and_reads_type_and_remote():
         ("workable", "example"),
         ("recruitee", "example"),
         ("personio", "example"),
+        ("teamtailor", "example"),
         ("rippling", "example"),
         ("joincom", "example"),
         ("ashby", "example"),
@@ -843,7 +844,7 @@ EXTERNAL_ENTITY = b"""<?xml version="1.0"?>
         b'<?xml version="1.0"?><!DOCTYPE rss SYSTEM "https://example.org/rss.dtd"><rss/>',
     ],
 )
-@pytest.mark.parametrize("kind", ["rss", "personio"])
+@pytest.mark.parametrize("kind", ["rss", "personio", "teamtailor"])
 def test_xml_declarations_are_refused_with_a_typed_error(monkeypatch, kind, body):
     monkeypatch.setattr(feeds, "fetch_bytes", lambda *args, **kwargs: body)
     with pytest.raises(DomainError) as refused:
@@ -868,3 +869,66 @@ def test_plain_xml_with_character_references_still_parses():
     with pytest.raises(DomainError) as invalid:
         company.xml(b"<rss><title>&undefined;</title></rss>")
     assert invalid.value.code == "source_format"
+
+
+# #426 -----------------------------------------------------------------------
+
+
+def teamtailor_item(number, status="hybrid", *offices):
+    locations = "".join(
+        f"<tt:location><tt:name>{name}</tt:name><tt:city>{city}</tt:city>"
+        f"<tt:country>{country}</tt:country></tt:location>"
+        for name, city, country in offices
+    )
+    return (
+        f"<item><title>Engineer {number}</title><guid>role-{number}</guid>"
+        f"<link>https://example.teamtailor.com/jobs/{number}-engineer</link>"
+        f"<description>{html.escape(TEXT)}</description><remoteStatus>{status}</remoteStatus>"
+        f"<tt:locations>{locations}</tt:locations></item>"
+    )
+
+
+def teamtailor_feed(*items):
+    namespace = 'xmlns:tt="https://teamtailor.com/locations"'
+    return f"<rss {namespace}><channel>{''.join(items)}</channel></rss>".encode()
+
+
+def test_teamtailor_reads_every_page_and_maps_remote_status():
+    feed = teamtailor_feed(
+        teamtailor_item(
+            1, "hybrid", ("Headquarters", "Paris", "France"), ("Berlin", "Berlin", "Germany")
+        ),
+        teamtailor_item(2, "none", ("Madrid", "Madrid", "Spain")),
+    )
+    rows, _, calls = collect("teamtailor", [("offset=0", feed)], locations=["Germany"])
+    assert calls == ["https://example.teamtailor.com/jobs.rss?per_page=100&offset=0"]
+    assert provider_for_url(calls[0]) == "teamtailor"
+    assert [row["location"] for row in rows] == ["Paris, France · Berlin, Germany"]
+    assert rows[0]["url"] == "https://example.teamtailor.com/jobs/1-engineer"
+    assert rows[0]["posting"] == feeds.html_text(TEXT)
+    assert rows[0]["metadata"]["workplace_type"] == "hybrid"
+
+    # A fully remote role listed in a city passes a Remote filter; a hybrid one does not.
+    feed = teamtailor_feed(
+        teamtailor_item(3, "fully", ("Paris", "Paris", "France")),
+        teamtailor_item(4, "hybrid", ("Paris", "Paris", "France")),
+    )
+    rows, _, _ = collect("teamtailor", [("offset=0", feed)], locations=["Remote"])
+    assert [row["metadata"]["external_id"] for row in rows] == ["role-3"]
+    assert rows[0]["metadata"]["is_remote"] is True
+
+    # The feed pages by 100 to its end; a preview reads the first page only.
+    page = teamtailor_feed(*(teamtailor_item(n) for n in range(100)))
+    pages = [("offset=0", page), ("offset=100", teamtailor_feed(teamtailor_item(100)))]
+    rows, source, calls = collect("teamtailor", pages, max_results=200)
+    assert len(rows) == 101 and sum("offset=" in url for url in calls) == 2
+    assert not source.get("candidate_capped")
+    _, _, calls = collect("teamtailor", pages, preview=True)
+    assert sum("offset=" in url for url in calls) == 1
+
+    # A failed later page keeps the pages already read.
+    failure = DomainError(503, "source_unavailable", "Teamtailor is unavailable.")
+    rows, source, _ = collect(
+        "teamtailor", [("offset=0", page), ("offset=100", failure)], max_results=200
+    )
+    assert len(rows) == 100 and source["collection_error"].code == "source_unavailable"
