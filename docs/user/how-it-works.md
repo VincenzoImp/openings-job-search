@@ -16,7 +16,7 @@ You set these up once, in your own words:
   Letter) and *Working with me*, which says what your agent may do on its own.
 - **Templates.** Your own CV and letter layouts in TeX, with limits on pages,
   bullets per entry and bullet length, and one default per kind.
-- **Sources.** LinkedIn, Indeed and Glassdoor searches, careers pages on 12
+- **Sources.** LinkedIn, Indeed and Glassdoor searches, careers pages on 13
   hiring platforms, the Hacker News "Who is hiring?" thread and RSS feeds.
   Each source shows what it found, how many were ever shortlisted and how many
   you applied to.
