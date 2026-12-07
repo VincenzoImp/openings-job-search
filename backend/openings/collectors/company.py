@@ -474,6 +474,62 @@ def collect(source, request, text, *, known=None, preview=False, on_item=None):
                 job_type=[part for part in (value("employmentType"), value("schedule")) if part],
                 published_at=value("createdAt"),
             )
+    elif kind == "teamtailor":
+        base = f"https://{board}.teamtailor.com/jobs.rss"
+        namespace = "{https://teamtailor.com/locations}"
+        listed = []
+        try:
+            for offset in range(0, 100 if preview else max_candidates, 100):
+                root = xml(response(base + "?" + urlencode({"per_page": 100, "offset": offset})))
+                if root.tag != "rss" or root.find("channel") is None:
+                    raise DomainError(
+                        502, "source_format", "Teamtailor did not return its public jobs feed."
+                    )
+                rows = root.findall("channel/item")
+                listed.extend(rows)
+                if len(rows) < 100:
+                    break
+            else:
+                source["candidate_capped"] = True
+        except DomainError as error:
+            if not listed:
+                raise
+            source["collection_error"] = error
+
+        def place(row):
+            return places(
+                *(
+                    location({key: office.findtext(namespace + key) for key in ("city", "country")})
+                    or office.findtext(namespace + "name")
+                    for office in row.findall(namespace + "locations/" + namespace + "location")
+                )
+            )
+
+        def flags(row):
+            # Temporary remote work is not a lasting remote arrangement.
+            mode = {
+                "none": "onsite",
+                "onsite": "onsite",
+                "hybrid": "hybrid",
+                "temporary": "hybrid",
+                "fully": "remote",
+            }.get(row.findtext("remoteStatus"))
+            return {
+                "remote": {"remote": True, "onsite": False}.get(mode),
+                "workplace_type": mode,
+            }
+
+        for row in select(listed, lambda row: row.findtext("title"), place, flags):
+            add(
+                {child.tag: child.text for child in row},
+                row.findtext("guid") or row.findtext("link"),
+                row.findtext("title"),
+                row.findtext("link"),
+                place(row),
+                row.findtext("description"),
+                **flags(row),
+                published_at=row.findtext("pubDate"),
+            )
     elif kind == "workable":
         payload = get(f"https://apply.workable.com/api/v1/widget/accounts/{slug}?details=true")
         for row in select(
