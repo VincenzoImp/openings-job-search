@@ -4,6 +4,7 @@
 
 - Follow Teamtailor careers pages as company sources, with posting text and all locations.
 - Detect Czech and Romanian job postings for language labels and filtering.
+- Recognize Personio careers pages on `.jobs.personio.com` in the Sources form, as on `.jobs.personio.de`.
 
 ## 0.28.1 — 2026-11-16
 
