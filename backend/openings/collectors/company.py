@@ -62,11 +62,16 @@ INLINE_IMAGE = re.compile(rb"data:image/[\w.+-]+;base64,(?:[A-Za-z0-9+/=]|\\/)+"
 
 
 INVALID_XML = "The source did not return a valid XML feed. Check that its public feed is enabled."
+# References to control characters XML 1.0 forbids, such as "&#x2;" in a Jobvite feed.
+CONTROL_REFERENCE = re.compile(
+    rb"(?i)&#(?:x0*(?:[0-8bcef]|1[0-9a-f])|0*(?:[0-8]|1[124-9]|2\d|3[01]));"
+)
 
 
 def xml(body, invalid=INVALID_XML):
     """Parse an untrusted feed: a document type, an entity declaration or an external
     reference stops expat at its declaration, before any expansion, in any encoding."""
+    body = CONTROL_REFERENCE.sub(b"", body)
 
     def refuse(*args):
         raise DomainError(
@@ -529,6 +534,82 @@ def collect(source, request, text, *, known=None, preview=False, on_item=None):
                 row.findtext("description"),
                 **flags(row),
                 published_at=row.findtext("pubDate"),
+            )
+    elif kind == "jobvite":
+        base = f"https://jobs.jobvite.com/{slug}"
+        listed, company = [], None
+        try:
+            for offset in range(0, 50 if preview else max_candidates, 50):
+                page = response(base + "/search?" + urlencode({"p": offset // 50})).decode(
+                    "utf-8", errors="replace"
+                )
+                company = company or re.search(r"companyEId: '(\w+)'", page)
+                rows = re.findall(rf'href="/{re.escape(slug)}/job/(\w+)"', page)
+                listed.extend(rows)
+                if len(rows) < 50:
+                    break
+            else:
+                source["candidate_capped"] = True
+        except DomainError as error:
+            if not listed:
+                raise
+            source["collection_error"] = error
+        if not company and not listed:
+            # A retired account redirects to an empty careers page.
+            missing = DomainError(502, "source_http", "HTTP 404", {"http_status": 404})
+            raise board_error(missing, kind, board)
+        # An empty board says "No results found."; a page without job links has changed.
+        if not company or (not listed and "No results found." not in page):
+            raise DomainError(
+                502,
+                "source_format",
+                "Jobvite returned an unexpected careers page; its page shape may have changed.",
+            )
+        # The feed holds every careers site of the account: only this site's roles are kept.
+        roles = {identity: [] for identity in listed}
+        if listed:
+            root = xml(response("https://app.jobvite.com/CompanyJobs/Xml.aspx?c=" + company[1]))
+            if root.tag != "result":
+                raise DomainError(
+                    502, "source_format", "Jobvite did not return its public jobs feed."
+                )
+            # The feed lists a role once per location; parentId names the role of the others.
+            for row in root.findall("job"):
+                identity = row.findtext("parentId") or row.findtext("id")
+                if identity in roles:
+                    roles[identity].append(row)
+
+        def place(identity):
+            # A place without a region repeats its country: "Poznań, Poland, Poland".
+            return places(
+                *(
+                    ", ".join(dict.fromkeys((row.findtext("location") or "").split(", ")))
+                    for row in roles[identity]
+                )
+            )
+
+        def posted(row):
+            # Dates are month first: "12/2/2026".
+            try:
+                return datetime.strptime(row.findtext("date") or "", "%m/%d/%Y").date().isoformat()
+            except ValueError:
+                return None
+
+        for identity in select(
+            [identity for identity, rows in roles.items() if rows],
+            lambda identity: roles[identity][0].findtext("title"),
+            place,
+        ):
+            row = roles[identity][0]
+            add(
+                {child.tag: child.text for child in row},
+                identity,
+                row.findtext("title"),
+                f"{base}/job/{identity}",
+                place(identity),
+                row.findtext("description"),
+                job_type=row.findtext("jobtype"),
+                published_at=posted(row),
             )
     elif kind == "workable":
         payload = get(f"https://apply.workable.com/api/v1/widget/accounts/{slug}?details=true")

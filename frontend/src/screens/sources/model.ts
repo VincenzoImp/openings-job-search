@@ -345,6 +345,11 @@ export function detectBoard(
       kind: "ashby",
       board: host.startsWith("api") ? parts[2] : parts[0],
     };
+  if (host === "jobs.jobvite.com")
+    return {
+      kind: "jobvite",
+      board: parts[0] === "careers" ? parts[1] : parts[0],
+    };
   if (host === "apply.workable.com")
     return { kind: "workable", board: parts[0] };
   if (/^(jobs|careers)\.smartrecruiters\.com$/.test(host))

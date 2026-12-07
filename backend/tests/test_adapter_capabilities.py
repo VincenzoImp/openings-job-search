@@ -122,6 +122,8 @@ DETECTED = [
     ("https://example.recruitee.com/o/role", "recruitee", "example"),
     ("https://example.jobs.personio.de/job/1", "personio", "example"),
     ("https://example.teamtailor.com/jobs/1-platform-engineer", "teamtailor", "example"),
+    ("https://jobs.jobvite.com/example/job/oAbC1fwX", "jobvite", "example"),
+    ("https://jobs.jobvite.com/careers/example/jobs", "jobvite", "example"),
     ("https://apply.workable.com/example/j/1", "workable", "example"),
     ("https://example.breezy.hr/p/1", "breezy", "example"),
     ("https://example.bamboohr.com/careers", "bamboohr", "example"),

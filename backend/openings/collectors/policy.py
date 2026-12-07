@@ -70,6 +70,7 @@ def provider_for_url(value: str) -> str:
         "jobs.personio.de": "personio",
         "jobs.personio.com": "personio",
         "teamtailor.com": "teamtailor",
+        "jobvite.com": "jobvite",
         "workable.com": "workable",
         "breezy.hr": "breezy",
         "bamboohr.com": "bamboohr",
