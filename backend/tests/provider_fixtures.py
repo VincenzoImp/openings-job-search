@@ -255,6 +255,15 @@ def provider_postings():
             source="teamtailor",
         ),
         _ats(
+            "jobvite",
+            "example",
+            "oAbC1fwX",
+            "Data Engineer",
+            "https://jobs.jobvite.com/example/job/oAbC1fwX",
+            {"id": "oAbC1fwX", "title": "Data Engineer", "description": TEXT},
+            source="jobvite",
+        ),
+        _ats(
             "workable",
             "example",
             "A1B2C3",

@@ -67,6 +67,10 @@ def detect_source(url: str) -> dict:
         kind, board = "personio", host.split(".jobs.personio.")[0]
     elif host.endswith(".teamtailor.com"):
         kind, board = "teamtailor", host.removesuffix(".teamtailor.com")
+    elif host == "jobs.jobvite.com" and parts:
+        # Jobvite also serves a careers page under /careers/<company>.
+        kind = "jobvite"
+        board = parts[1] if parts[0] == "careers" and len(parts) > 1 else parts[0]
     elif host == "apply.workable.com" and parts:
         kind, board = "workable", parts[0]
     elif host.endswith(".breezy.hr"):

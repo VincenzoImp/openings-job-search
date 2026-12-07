@@ -174,6 +174,14 @@ test("a careers page names its job board before the server is asked", () => {
     kind: "teamtailor",
     board: "example",
   });
+  assert.deepEqual(detect("https://jobs.jobvite.com/example/job/oAbC1fwX"), {
+    kind: "jobvite",
+    board: "example",
+  });
+  assert.deepEqual(detect("https://jobs.jobvite.com/careers/example/jobs"), {
+    kind: "jobvite",
+    board: "example",
+  });
   assert.equal(detect("https://example.test/careers"), null);
   assert.equal(detect("not an address"), null);
   assert.equal(

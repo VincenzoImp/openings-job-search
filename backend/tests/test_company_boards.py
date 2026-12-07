@@ -532,6 +532,7 @@ def test_bamboohr_waits_for_the_country_and_reads_type_and_remote():
         ("recruitee", "example"),
         ("personio", "example"),
         ("teamtailor", "example"),
+        ("jobvite", "example"),
         ("rippling", "example"),
         ("joincom", "example"),
         ("ashby", "example"),
@@ -870,6 +871,10 @@ def test_plain_xml_with_character_references_still_parses():
         company.xml(b"<rss><title>&undefined;</title></rss>")
     assert invalid.value.code == "source_format"
 
+    # References to control characters XML 1.0 forbids are dropped; others stay.
+    root = company.xml(b"<rss><title>R&#x2;&#11;&#x1F;&#0008;D&#10;&#x9;</title></rss>")
+    assert root.findtext("title") == "RD\n\t"
+
 
 # #426 -----------------------------------------------------------------------
 
@@ -932,3 +937,70 @@ def test_teamtailor_reads_every_page_and_maps_remote_status():
         "teamtailor", [("offset=0", page), ("offset=100", failure)], max_results=200
     )
     assert len(rows) == 100 and source["collection_error"].code == "source_unavailable"
+
+
+# #429 -----------------------------------------------------------------------
+
+
+def jobvite_row(identity, location, parent=""):
+    return (
+        f"<job><id>{identity}</id><title>Data Engineer</title><jobtype>FT - Full Time</jobtype>"
+        f"<location>{location}</location><date>12/2/2026</date>"
+        f"<description>{html.escape(TEXT)}</description><parentId>{parent}</parentId></job>"
+    )
+
+
+def jobvite_page(*ids):
+    links = "".join(f'<a href="/example/job/{identity}">Engineer</a>' for identity in ids)
+    links = links or "<p>No results found.</p>"
+    return f"<script>constant('x', {{companyEId: 'qExAmfwX'}});</script>{links}".encode()
+
+
+def test_jobvite_keeps_the_roles_its_careers_site_lists_with_every_location():
+    feed = (
+        "<result>"
+        + jobvite_row("oRole1", "Poznan, Poland, Poland")
+        + jobvite_row("oRole1-Cx", "Remote, Germany", parent="oRole1")
+        + jobvite_row("oRole2", "Austin, TX, United States")
+        # A role of another careers site of the same account.
+        + jobvite_row("oOther", "Berlin, Germany")
+        + "</result>"
+    ).encode()
+    answers = [("Xml.aspx", feed), ("p=0", jobvite_page("oRole1", "oRole2"))]
+    rows, _, calls = collect("jobvite", answers, locations=["Germany"])
+    assert calls == [
+        "https://jobs.jobvite.com/example/search?p=0",
+        "https://app.jobvite.com/CompanyJobs/Xml.aspx?c=qExAmfwX",
+    ]
+    assert {provider_for_url(url) for url in calls} == {"jobvite"}
+    assert [(row["source_key"], row["location"]) for row in rows] == [
+        ("jobvite:example:oRole1", "Poznan, Poland · Remote, Germany")
+    ]
+    assert rows[0]["url"] == "https://jobs.jobvite.com/example/job/oRole1"
+    assert rows[0]["posting"] == feeds.html_text(TEXT)
+    assert rows[0]["metadata"]["job_type"] == "fulltime"
+    assert rows[0]["metadata"]["date_posted"] == "2026-12-02"
+
+    # The listing pages by 50 to its end.
+    page = jobvite_page(*(f"oRole{number}" for number in range(50)))
+    answers = [("Xml.aspx", feed), ("p=0", page), ("p=1", jobvite_page())]
+    rows, source, calls = collect("jobvite", answers)
+    assert len(rows) == 2 and sum("/search?" in url for url in calls) == 2
+    assert not source.get("candidate_capped")
+
+    # An empty board says so: one request, no feed.
+    rows, source, calls = collect("jobvite", [("p=0", jobvite_page())])
+    assert rows == [] and len(calls) == 1 and source["listing_empty"]
+
+    # A retired account's empty careers page is a missing board; a page without the
+    # company, or without job links and "No results found.", has changed.
+    changed = jobvite_page("oRole1").replace(b"companyEId", b"id")
+    unlinked = jobvite_page().replace(b"No results found.", b"")
+    for page, code in (
+        (b"<html></html>", "board_unavailable"),
+        (changed, "source_format"),
+        (unlinked, "source_format"),
+    ):
+        with pytest.raises(DomainError) as caught:
+            collect("jobvite", [("p=0", page)])
+        assert caught.value.code == code

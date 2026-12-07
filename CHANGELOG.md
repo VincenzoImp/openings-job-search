@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Follow Jobvite careers pages as company sources, with posting text and all locations.
+- Read RSS, Personio and Teamtailor feeds that contain references to control characters.
 - Follow Teamtailor careers pages as company sources, with posting text and all locations.
 - Detect Czech and Romanian job postings for language labels and filtering.
 
