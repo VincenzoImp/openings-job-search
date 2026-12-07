@@ -16,6 +16,7 @@ from typing import Annotated
 from urllib.parse import quote, urlencode
 from xml.parsers import expat
 
+from bs4 import BeautifulSoup
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints, create_model
 
 from ..common import now
@@ -550,21 +551,56 @@ def collect(source, request, text, *, known=None, preview=False, on_item=None):
                 published_at=row.get("published_on"),
             )
     elif kind == "breezy":
-        payload = get(f"https://{board}.breezy.hr/json?full=true")
-        for row in select(
-            records(payload), lambda row: row.get("name"), lambda row: location(row.get("location"))
+        base = f"https://{board}.breezy.hr"
+
+        def page(url):
+            # Custom portals can leave out the JobPosting data; every job page keeps this block.
+            block = BeautifulSoup(response(url), "html.parser").find("div", class_="description")
+            return {"description": block.decode_contents() if block else ""}
+
+        def place(row):
+            # A place's name abbreviates its state and country ("Austin, TX"): read its parts.
+            return places(
+                *(
+                    location({key: item.get(key) for key in ("city", "state", "country")})
+                    for item in [row.get("location"), *(row.get("locations") or [])]
+                    if isinstance(item, dict)
+                )
+            )
+
+        def flags(row):
+            # is_remote is also true for a hybrid role: remote_details names the mode.
+            value = row.get("location") or {}
+            mode = {"remote": "remote", "remote-location": "remote", "hybrid": "hybrid"}.get(
+                (value.get("remote_details") or {}).get("value")
+            )
+            return {
+                "remote": value.get("is_remote") if mode is None else mode == "remote" or None,
+                "workplace_type": mode,
+            }
+
+        for row in ordered(
+            select(
+                records(get(base + "/json?full=true")), lambda row: row.get("name"), place, flags
+            ),
+            lambda row: f"{kind}:{board}:{row.get('id')}",
         ):
-            place = row.get("location") or {}
+            identity = row.get("id")
+            full = detail(
+                f"{kind}:{board}:{identity}",
+                base + "/p/" + quote(str(identity), safe=""),
+                decode=page,
+            )
             add(
-                row,
-                row.get("id"),
+                {**row, **full},
+                identity,
                 row.get("name"),
                 row.get("url"),
-                location(place),
-                remote=place.get("is_remote"),
+                place(row),
+                full.get("description"),
+                **flags(row),
                 job_type=(row.get("type") or {}).get("name"),
                 published_at=row.get("published_date"),
-                description_available=False,
             )
     elif kind == "bamboohr":
         base = f"https://{board}.bamboohr.com"

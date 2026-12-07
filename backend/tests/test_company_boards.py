@@ -532,6 +532,7 @@ def test_bamboohr_waits_for_the_country_and_reads_type_and_remote():
         ("recruitee", "example"),
         ("personio", "example"),
         ("teamtailor", "example"),
+        ("breezy", "example"),
         ("rippling", "example"),
         ("joincom", "example"),
         ("ashby", "example"),
@@ -932,3 +933,77 @@ def test_teamtailor_reads_every_page_and_maps_remote_status():
         "teamtailor", [("offset=0", page), ("offset=100", failure)], max_results=200
     )
     assert len(rows) == 100 and source["collection_error"].code == "source_unavailable"
+
+
+# #432 -----------------------------------------------------------------------
+
+
+def breezy_row(number, *others, **place):
+    primary = {
+        "city": "Lisbon",
+        "country": {"id": "PT", "name": "Portugal"},
+        "is_remote": False,
+        "name": "Lisbon, PT",
+        **place,
+    }
+    return {
+        "id": str(number),
+        "friendly_id": f"{number}-engineer",
+        "name": f"Engineer {number}",
+        "url": f"https://example.breezy.hr/p/{number}-engineer",
+        "published_date": "2026-11-15T12:18:34.522Z",
+        "type": {"id": "fullTime", "name": "Full-Time"},
+        "location": primary,
+        "locations": [
+            primary,
+            *({**primary, "city": city, "name": f"{city}, PT"} for city in others),
+        ],
+    }
+
+
+def test_breezy_reads_each_posting_from_its_job_page():
+    hybrid = {"value": "hybrid", "label": "Hybrid (Some remote, some in person)"}
+    listing = [
+        breezy_row(1, "Porto"),
+        breezy_row(2, is_remote=True, remote_details=hybrid),
+    ]
+    page = f'<h1>Engineer</h1><div class="description">{TEXT}</div><a>Apply</a>'.encode()
+    rows, _, calls = collect("breezy", [("/p/", page), ("/json", listing)], locations=["Portugal"])
+    assert calls == [
+        "https://example.breezy.hr/json?full=true",
+        "https://example.breezy.hr/p/1",
+        "https://example.breezy.hr/p/2",
+    ]
+    assert rows[0]["url"] == "https://example.breezy.hr/p/1-engineer"
+    assert [row["location"] for row in rows] == [
+        "Lisbon, Portugal · Porto, Portugal",
+        "Lisbon, Portugal",
+    ]
+    assert rows[0]["posting"] == feeds.html_text(TEXT)
+    assert rows[0]["metadata"]["job_type"] == "fulltime"
+    assert rows[1]["metadata"]["workplace_type"] == "hybrid"
+    assert rows[1]["metadata"]["is_remote"] is None
+
+    # A page that fails stays pending in the checkpoint; the next run reads it.
+    failing, checkpoint, calls = ["https://example.breezy.hr/p/2"], {}, []
+
+    def request(url, **kwargs):
+        calls.append(url)
+        if url in failing:
+            raise ProviderDeferred("breezy", "collection_batch")
+        return page if "/p/" in url else json.dumps(listing).encode()
+
+    source = {
+        "name": "Example",
+        "kind": "breezy",
+        "config": {"board": "example"},
+        "checkpoint": checkpoint,
+    }
+    rows = company.collect(source, request, feeds.html_text)
+    assert [row["metadata"]["description_status"] for row in rows] == ["complete", "pending"]
+    assert checkpoint["pending_details"] == 1 and not checkpoint["complete"]
+    failing.clear()
+    calls.clear()
+    rows = company.collect(source, request, feeds.html_text)
+    assert calls == ["https://example.breezy.hr/p/2"] and checkpoint["complete"]
+    assert [row["metadata"]["description_status"] for row in rows] == ["complete", "complete"]

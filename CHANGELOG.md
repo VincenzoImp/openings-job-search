@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Collect Breezy careers pages automatically, with each posting's text from its job page.
 - Follow Teamtailor careers pages as company sources, with posting text and all locations.
 - Detect Czech and Romanian job postings for language labels and filtering.
 

@@ -284,9 +284,9 @@ def provider_postings():
                 "url": "https://example.breezy.hr/p/bz-81-office-manager",
                 "location": {"name": "Lisbon", "is_remote": False},
                 "type": {"name": "Full-Time"},
+                "description": TEXT,
             },
             source="breezy",
-            description_available=False,
         ),
         _ats(
             "bamboohr",

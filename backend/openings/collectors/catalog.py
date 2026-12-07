@@ -31,7 +31,7 @@ COMPANY_ADAPTERS = {
     "personio": CompanyAdapter("inline"),
     "teamtailor": CompanyAdapter("inline"),
     "workable": CompanyAdapter("inline"),
-    "breezy": CompanyAdapter("metadata"),
+    "breezy": CompanyAdapter("separate"),
     "smartrecruiters": CompanyAdapter("separate"),
     "bamboohr": CompanyAdapter("separate"),
     "rippling": CompanyAdapter("separate"),
