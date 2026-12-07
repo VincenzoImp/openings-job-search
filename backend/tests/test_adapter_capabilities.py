@@ -4,7 +4,7 @@ import httpx
 import pytest
 from pydantic import ValidationError
 
-from discovery_fixtures import mock_http, patch_discovery
+from discovery_fixtures import mock_http, open_gate, patch_discovery
 from openings.discovery import DiscoveryService, SourceCreate, SourcePreview
 from openings.discovery.resolution import detect_source
 from openings.errors import DomainError
@@ -25,14 +25,14 @@ def run(service, source):
 
 def test_source_options_follow_actual_adapter_workflow(service):
     schemas = {row["kind"]: row for row in service.source_schemas()["items"]}
-    for kind in ["lever", "ashby", "recruitee", "personio", "workable", "breezy"]:
+    for kind in ["lever", "ashby", "recruitee", "personio", "workable"]:
         assert "max_details" not in schemas[kind]["config_schema"]["properties"]
         assert not schemas[kind]["capabilities"]["details"]
     assert schemas["greenhouse"]["capabilities"]["description_mode"] == "separate"
-    assert schemas["breezy"]["capabilities"]["description_mode"] == "metadata"
+    assert schemas["breezy"]["capabilities"]["description_mode"] == "separate"
     assert "max_details" not in schemas["greenhouse"]["config_schema"]["properties"]
     assert schemas["greenhouse"]["capabilities"]["automatic_collection"]
-    assert not schemas["breezy"]["capabilities"]["automatic_collection"]
+    assert schemas["breezy"]["capabilities"]["automatic_collection"]
     assert "region" in schemas["lever"]["config_schema"]["properties"]
     assert "region" not in schemas["greenhouse"]["config_schema"]["properties"]
     with pytest.raises(DomainError) as invalid:
@@ -50,25 +50,27 @@ def test_source_options_follow_actual_adapter_workflow(service):
     assert not service.list_tasks()["items"]
 
 
-def test_metadata_only_source_can_be_previewed_but_not_saved_as_an_automatic_watch(
+def test_breezy_source_is_previewed_with_its_text_and_saved_as_an_automatic_watch(
     service, monkeypatch
 ):
-    mock_http(
-        monkeypatch,
-        lambda request: httpx.Response(
-            200, json=[{"id": "1", "name": "Engineer", "url": "https://example.com/1"}]
-        ),
-    )
+    def send(request):
+        if "/p/" in request.url.path:
+            return httpx.Response(200, text='<div class="description">Build the platform.</div>')
+        return httpx.Response(
+            200, json=[{"id": "1", "name": "Engineer", "url": "https://example.breezy.hr/p/1"}]
+        )
+
+    open_gate(service, "breezy")
+    mock_http(monkeypatch, send)
     preview = service.preview_source(
         SourcePreview(name="Example", kind="breezy", config={"board": "example"})
     )
-    assert preview["total"] == 1 and not preview["automatic_collection"]
-    with pytest.raises(DomainError) as error:
-        service.create_source(
-            SourceCreate(name="Example", kind="breezy", config={"board": "example"})
-        )
-    assert error.value.code == "source_description_unavailable"
-    assert service.list_sources()["total"] == service.workspace.list_jobs()["total"] == 0
+    assert preview["total"] == 1 and preview["automatic_collection"]
+    assert preview["items"][0]["posting"] == "Build the platform."
+    source = service.create_source(
+        SourceCreate(name="Example", kind="breezy", config={"board": "example"})
+    )
+    assert service.list_sources()["total"] == 1 and source["kind"] == "breezy"
 
 
 def test_ashby_unavailable_board_empty_board_and_transient_failure_are_distinct(
