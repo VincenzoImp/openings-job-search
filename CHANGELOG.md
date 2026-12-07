@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Follow Pinpoint careers pages as company sources, with posting text and the workplace type.
 - Follow Teamtailor careers pages as company sources, with posting text and all locations.
 - Detect Czech and Romanian job postings for language labels and filtering.
 

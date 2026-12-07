@@ -474,6 +474,45 @@ def collect(source, request, text, *, known=None, preview=False, on_item=None):
                 job_type=[part for part in (value("employmentType"), value("schedule")) if part],
                 published_at=value("createdAt"),
             )
+    elif kind == "pinpoint":
+        # One answer lists every posting: the feed has no pages and no dates.
+        payload = get(f"https://{board}.pinpointhq.com/postings.json")
+
+        def place(row):
+            # The name is the company's own label; city and province say where it is.
+            # Some boards fill unused fields with "."; the province often repeats the city.
+            value = row.get("location") or {}
+            parts = (str(value.get(key) or "").strip() for key in ("city", "province"))
+            named = [part for part in parts if any(character.isalnum() for character in part)]
+            return places(", ".join(dict.fromkeys(named)) or value.get("name"))
+
+        for row in select(
+            records(payload, "data"),
+            lambda row: row.get("title"),
+            place,
+            lambda row: {"workplace_type": row.get("workplace_type")},
+        ):
+            # The text is in sections, each after its own heading ("What you'll do").
+            description = "\n\n".join(
+                "\n".join(filter(None, (row.get(key + "_header"), row.get(key))))
+                for key in (
+                    "description",
+                    "key_responsibilities",
+                    "skills_knowledge_expertise",
+                    "benefits",
+                )
+                if row.get(key)
+            )
+            add(
+                row,
+                row.get("id"),
+                row.get("title"),
+                row.get("url"),
+                place(row),
+                description,
+                workplace_type=row.get("workplace_type"),
+                job_type=row.get("employment_type"),
+            )
     elif kind == "teamtailor":
         base = f"https://{board}.teamtailor.com/jobs.rss"
         namespace = "{https://teamtailor.com/locations}"

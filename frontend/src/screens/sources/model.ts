@@ -359,6 +359,7 @@ export function detectBoard(
   return (
     suffix(".recruitee.com", "recruitee") ??
     suffix(".jobs.personio.de", "personio") ??
+    suffix(".pinpointhq.com", "pinpoint") ??
     suffix(".teamtailor.com", "teamtailor") ??
     suffix(".breezy.hr", "breezy") ??
     suffix(".bamboohr.com", "bamboohr")

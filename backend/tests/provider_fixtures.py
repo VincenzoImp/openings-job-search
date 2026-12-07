@@ -246,6 +246,15 @@ def provider_postings():
             source="personio",
         ),
         _ats(
+            "pinpoint",
+            "example",
+            "1001",
+            "Platform Engineer",
+            "https://example.pinpointhq.com/en/postings/1001",
+            {"id": "1001", "title": "Platform Engineer", "description": TEXT},
+            source="pinpoint",
+        ),
+        _ats(
             "teamtailor",
             "example",
             "role-1",

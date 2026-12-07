@@ -210,6 +210,9 @@ def test_signals_normalize_companies_requisitions_and_apply_targets():
         "https://tessolar.wd3.myworkdayjobs.com/en-US/careers/job/Berlin/Product-Manager_JR-20931-1"
     ) == {"workday:tessolar:JR-20931"}
     assert apply_targets(
+        "https://norvane.pinpointhq.com/en/postings/5d0c2a8e-1f4b-4c6a-9e3d-7b2f8a6c4e10?utm_source=x"
+    ) == {"pinpoint:norvane:5d0c2a8e-1f4b-4c6a-9e3d-7b2f8a6c4e10"}
+    assert apply_targets(
         "https://norvane.teamtailor.com/jobs/8831550-backend-engineer?utm_source=linkedin"
     ) == {"teamtailor:norvane:8831550"}
     assert apply_targets("http://www.solvanta.example/careers/data-manager/") == apply_targets(
