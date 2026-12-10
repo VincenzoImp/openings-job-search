@@ -7,7 +7,7 @@ COPY frontend/ ./
 # The dashboard only: the design system gallery (ui.html) is for the browser tests.
 RUN npm run build -- --mode dashboard
 
-FROM ghcr.io/astral-sh/uv:0.13.10@sha256:a3ea1357342c1a4bf9a0c53a3deb1b55379aefa037338d8113d5771efa01774f AS uv
+FROM ghcr.io/astral-sh/uv:0.13.14@sha256:c27ad011934a5ce853963fef628d402706dac38f6621bf9ccdae416e8fb225e8 AS uv
 FROM python:3.14-slim-bookworm@sha256:3fe1a0b6c2d6b2ebb572906cdabeca75aeb558c0c17db5ffefbcf8094871c32b AS dependencies
 COPY --from=uv /uv /usr/local/bin/uv
 WORKDIR /app
