@@ -2,8 +2,22 @@
 
 ## Unreleased
 
-- Keep the server's memory near what it holds: freed memory returns to the system after each background task, and the Docker image uses two malloc arenas.
+## 0.28.2 — 2026-12-13
+
+Lower server memory, Teamtailor careers pages, and Czech and Romanian postings
+
+No schema change. Upgrade in place from 0.28.1.
+
+**Server**
+
+- The server keeps its memory near what it holds: freed memory returns to the system after each background task, and the Docker image uses two malloc arenas. A long-running server on a small host no longer grows to its memory limit through retained free memory (#497).
+
+**Sources**
+
 - Follow Teamtailor careers pages as company sources, with posting text and all locations.
+
+**Languages**
+
 - Detect Czech and Romanian job postings for language labels and filtering.
 
 ## 0.28.1 — 2026-11-16
