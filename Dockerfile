@@ -46,8 +46,10 @@ COPY --from=dependencies /app/.venv /app/.venv
 COPY --from=frontend /build/frontend/dist /app/frontend
 COPY examples/ /app/examples/
 COPY skills/ /app/skills/
+# Two malloc arenas: with one arena per thread, the freed memory of every short-lived
+# request and lease thread stays resident.
 ENV PATH="/app/.venv/bin:$PATH" \
-    PYTHONUNBUFFERED=1 PYTHONDONTWRITEBYTECODE=1 TZ=UTC \
+    PYTHONUNBUFFERED=1 PYTHONDONTWRITEBYTECODE=1 TZ=UTC MALLOC_ARENA_MAX=2 \
     OPENINGS_HOST=0.0.0.0 OPENINGS_PORT=8080 \
     OPENINGS_DATABASE=/data/openings.sqlite \
     OPENINGS_FRONTEND=/app/frontend OPENINGS_EXAMPLES=/app/examples \

@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Keep the server's memory near what it holds: freed memory returns to the system after each background task, and the Docker image uses two malloc arenas.
 - Follow Teamtailor careers pages as company sources, with posting text and all locations.
 - Detect Czech and Romanian job postings for language labels and filtering.
 
