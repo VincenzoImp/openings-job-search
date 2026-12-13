@@ -551,3 +551,21 @@ def test_stop_releases_the_lease_and_a_restart_uses_a_new_owner(tmp_path, monkey
     assert done["result"]["created"] == 1
     assert [entry["attempt"] for entry in done["result"]["attempt_history"]] == [2]
     assert titles(workspace) == ["Engineer current"]
+
+
+def test_finished_or_failed_task_returns_freed_memory(monkeypatch):
+    from openings import memory
+
+    released = []
+    monkeypatch.setattr(memory, "release", lambda: released.append(True))
+    stub = Stub()
+    stub.run_task = lambda task, owner: stub.ran.append(task["id"])
+    Worker(None, stub)._run({"id": "task"}, "owner", threading.Event())
+
+    def fail(task, owner):
+        raise RuntimeError("provider failed")
+
+    stub.run_task = fail
+    with pytest.raises(RuntimeError):
+        Worker(None, stub)._run({"id": "other"}, "owner", threading.Event())
+    assert stub.ran == ["task"] and released == [True, True]

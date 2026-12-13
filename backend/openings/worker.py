@@ -6,7 +6,7 @@ import time
 from contextvars import Context
 from uuid import uuid4
 
-from . import backups
+from . import backups, memory
 from .common import now
 from .retention import prune
 
@@ -102,6 +102,7 @@ class Worker:
         finally:
             done.set()
             pulse.join(timeout=1)
+            memory.release()
 
     def _schedule_loop(self, stopping):
         next_prune = time.monotonic()
