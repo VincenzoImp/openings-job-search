@@ -41,6 +41,48 @@ by one. The other `separate` adapters (SmartRecruiters, BambooHR, Rippling,
 Workday, Oracle, JOIN) offer no public listing with descriptions and keep their
 per-job detail requests.
 
+## Add a platform
+
+A careers-page platform takes these steps, in order. Recruitee is a small
+`inline` adapter to follow.
+
+1. `catalog.py`: add the kind to `COMPANY_ADAPTERS` with its description mode:
+   `inline` when the listing carries each posting's text, `separate` when a job can
+   need its own `detail` request, `metadata` when the platform gives no text
+   (preview only).
+2. `company.py`: add a branch to `collect` that reads the listing, keeps the
+   matching rows with `select` and emits each job with `add`.
+3. [resolution.py](../discovery/resolution.py): detect the board from its URLs in
+   `detect_source`.
+4. `policy.py`: name the host in `provider_for_url`, so every request uses the
+   platform's gate.
+5. [duplicate_signals.py](../duplicate_signals.py): read the posting id from a job
+   URL in `apply_targets`, so the same job found on another source is flagged as a
+   likely copy.
+6. [model.ts](../../../frontend/src/screens/sources/model.ts): detect the same URLs
+   in `detectBoard` and add a board URL to
+   [sources.test.mjs](../../../frontend/tests/sources.test.mjs).
+7. Run `npm --prefix frontend run api:gen` and commit
+   [schema.d.ts](../../../frontend/src/api/schema.d.ts): the new kind changes it.
+
+In `backend/tests/`: test the collector in `test_company_boards.py` and add the
+kind to `test_a_missing_board_is_named_and_not_retried`. Add a board URL to
+`DETECTED` in `test_adapter_capabilities.py`, a posting to `provider_fixtures.py`
+and a job URL to `test_duplicate_precision.py`. The kind lengthens the MCP tool
+list, so keep it within `test_mcp_budget.py`.
+
+Name the platform in the Sources table of
+[jobs-and-sources.md](../../../docs/user/jobs-and-sources.md) and in the
+[job site request](../../../.github/ISSUE_TEMPLATE/job_site_request.yml). Raise the
+platform count in the [README](../../../README.md),
+[how-it-works.md](../../../docs/user/how-it-works.md),
+[comparison.md](../../../docs/comparison.md),
+[dockerhub.md](../../../docs/dockerhub.md) and the
+[brand register](../../../docs/brand/README.md), which also counts adapters;
+leave the generated images, which the maintainer renders again. A `metadata`
+adapter raises only that adapter count. Add a line to the
+[changelog](../../../CHANGELOG.md).
+
 ## JobSpy subset
 
 The attributed [JobSpy subset](../_vendor/jobspy/PROVENANCE.md) uses an explicit
